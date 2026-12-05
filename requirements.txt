@@ -1,0 +1,6 @@
+pyyaml>=6
+pytest>=8
+claude-agent-sdk
+fastapi>=0.165
+uvicorn>=0.55
+httpx

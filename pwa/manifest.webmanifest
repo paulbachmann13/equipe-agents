@@ -1,0 +1,17 @@
+{
+  "name": "Équipe d'agents",
+  "short_name": "Équipe d'agents",
+  "start_url": "/",
+  "display": "standalone",
+  "lang": "fr",
+  "background_color": "#f8fafc",
+  "theme_color": "#1e293b",
+  "icons": [
+    {
+      "src": "icone.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

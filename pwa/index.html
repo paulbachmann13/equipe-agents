@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Équipe d'agents</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" type="image/svg+xml" href="icone.svg">
+  <link rel="stylesheet" href="style.css?v=__VERSION__">
+</head>
+<body>
+  <!-- Barre d'onglets des projets -->
+  <header class="barre-onglets">
+    <button id="btn-marque" class="marque" type="button" title="Vue d'ensemble des projets">
+      <img src="icone.svg" alt="" width="20" height="20">
+      <span>Équipe</span>
+    </button>
+    <button id="btn-vue-ensemble" class="onglet" type="button" title="Vue d'ensemble des projets">Vue d'ensemble</button>
+    <nav id="liste-onglets" class="liste-onglets" aria-label="Projets"></nav>
+    <button id="btn-nouveau-projet" class="onglet onglet-plus" type="button" title="Nouveau projet" aria-label="Nouveau projet">+</button>
+    <span id="indicateur-reseau" class="indicateur-reseau cache" role="status" aria-live="polite">déconnecté</span>
+    <button id="btn-rafraichir" class="onglet onglet-plus" type="button" title="Rafraîchir" aria-label="Rafraîchir">↻</button>
+    <button id="btn-aide" class="onglet onglet-plus" type="button" title="Aide" aria-label="Aide">?</button>
+    <span id="version" class="version" title="Version de l'application"></span>
+  </header>
+
+  <!-- État vide si aucun projet n'est ouvert -->
+  <main id="etat-vide" class="etat-vide">
+    <p>Aucun projet sélectionné.</p>
+    <p class="etat-vide-aide">Choisissez un onglet ci-dessus ou cliquez sur <strong>+</strong> pour lancer un nouveau projet.</p>
+  </main>
+
+  <!-- Vue d'ensemble de tous les projets -->
+  <main id="vue-ensemble" class="vue-ensemble cache" aria-label="Vue d'ensemble des projets">
+    <div class="vue-ensemble-entete">
+      <h1>Vue d'ensemble</h1>
+      <span id="vue-ensemble-compte" class="vue-ensemble-compte"></span>
+    </div>
+    <div id="grille-projets" class="grille-projets"></div>
+  </main>
+
+  <!-- Vue principale du projet actif -->
+  <div id="vue-projet" class="vue-projet cache">
+    <!-- Barre du haut du projet : contrôle et tokens -->
+    <section class="barre-projet" aria-label="Contrôle du projet">
+      <div class="controle-gauche">
+        <span id="etat-controle" class="badge-controle" data-etat="marche">marche</span>
+        <button id="btn-pause-reprendre" class="btn" type="button">Pause</button>
+        <button id="btn-stop" class="btn btn-danger" type="button">Stop</button>
+        <button id="btn-beta" class="btn btn-primaire" type="button" title="Lance l'appli de l'équipe (commande validée, bac à sable) et l'ouvre dans un nouvel onglet">Voir la bêta</button>
+        <button id="btn-arreter-beta" class="btn cache" type="button" title="Arrête l'appli lancée pour la bêta">Arrêter la bêta</button>
+        <button id="btn-supprimer" class="btn" type="button" title="Range le projet dans la corbeille locale (récupérable). GitHub n'est pas touché.">Supprimer le projet</button>
+      </div>
+      <div id="totaux-tokens" class="totaux-tokens" aria-label="Tokens par modèle"></div>
+    </section>
+
+    <!-- Bandeau : question du chef général (réponse = prochain message) -->
+    <section id="bandeau-questions" class="bandeau-validations cache" aria-live="polite">
+      <div class="bandeau-validations-titre">Question du chef général</div>
+      <div id="liste-questions" class="liste-validations"></div>
+    </section>
+
+    <!-- Bandeau bien visible lorsque des validations sont en attente -->
+    <section id="bandeau-validations" class="bandeau-validations cache" aria-live="polite">
+      <div class="bandeau-validations-titre">Validation en attente</div>
+      <div id="liste-validations" class="liste-validations"></div>
+    </section>
+
+    <!-- Espace de travail à 3 colonnes -->
+    <div class="espace-travail">
+      <!-- Colonne gauche : arbre des agents -->
+      <aside class="colonne colonne-arbre" aria-label="Arbre des agents">
+        <div class="titre-colonne titre-arbre">
+          <h2>Agents</h2>
+          <div class="boutons-arbre">
+            <button type="button" id="btn-tout-deplier" class="btn-arbre" title="Tout déplier" aria-label="Tout déplier">▾▾</button>
+            <button type="button" id="btn-tout-replier" class="btn-arbre" title="Tout replier" aria-label="Tout replier">▸▸</button>
+          </div>
+        </div>
+        <div id="arbre-agents" class="arbre-agents"></div>
+      </aside>
+
+      <!-- Colonne centrale : détail et fil de l'agent sélectionné -->
+      <main class="colonne colonne-centre" aria-label="Détail de l'agent">
+        <div id="entete-agent" class="entete-agent">
+          <div class="entete-agent-infos">
+            <span id="agent-pastille" class="pastille"></span>
+            <h1 id="agent-nom" class="agent-nom">Aucun agent</h1>
+            <span id="agent-role" class="etiquette cache"></span>
+            <span id="agent-modele" class="etiquette etiquette-modele cache"></span>
+            <span id="agent-statut" class="etiquette cache"></span>
+            <span id="agent-tokens" class="agent-tokens-detail cache"></span>
+          </div>
+          <button id="btn-voir-rapport" class="btn btn-secondaire cache" type="button">Voir le rapport</button>
+        </div>
+        <div id="agent-tache" class="agent-tache cache"></div>
+        <div id="fil-evenements" class="fil-evenements"></div>
+        <div id="indicateur-travail" class="indicateur-travail cache" role="status" aria-live="polite">
+          <span class="points" aria-hidden="true"><i></i><i></i><i></i></span>
+          <span id="texte-travail">réfléchit…</span>
+        </div>
+      </main>
+
+      <!-- Colonne droite : délégations, escalades et validations -->
+      <aside class="colonne colonne-timeline" aria-label="Chronologie des événements clés">
+        <h2 class="titre-colonne">Délégations &amp; alertes</h2>
+        <div id="timeline-droite" class="timeline-droite"></div>
+      </aside>
+    </div>
+
+    <!-- Barre du bas : messages au chef général -->
+    <footer class="barre-messages" aria-label="Messages au chef">
+      <form id="form-message" class="form-message">
+        <input
+          id="champ-message"
+          type="text"
+          placeholder="Message au chef"
+          autocomplete="off"
+          aria-label="Message au chef"
+        >
+        <button id="btn-envoyer-message" class="btn btn-primaire" type="submit">Envoyer</button>
+      </form>
+      <div id="liste-messages" class="liste-messages"></div>
+    </footer>
+  </div>
+
+  <!-- Formulaire de création d'un nouveau projet -->
+  <dialog id="dialogue-nouveau" class="dialogue">
+    <form id="form-nouveau-projet" method="dialog" class="dialogue-contenu">
+      <h2>Nouveau projet</h2>
+      <label class="champ">
+        <span>Nom du projet</span>
+        <input id="nouveau-nom" type="text" required placeholder="ex. demo" autocomplete="off">
+      </label>
+      <label class="champ">
+        <span>Objectif</span>
+        <textarea id="nouveau-objectif" rows="4" required placeholder="Décrivez l'objectif à confier au chef général…"></textarea>
+      </label>
+      <p id="nouveau-erreur" class="erreur-texte cache"></p>
+      <div class="dialogue-actions">
+        <button id="btn-annuler-nouveau" class="btn" type="button">Annuler</button>
+        <button id="btn-creer-projet" class="btn btn-primaire" type="submit">Lancer</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Fenêtre d'affichage d'un rapport d'agent -->
+  <dialog id="dialogue-rapport" class="dialogue dialogue-large">
+    <div class="dialogue-contenu dialogue-rapport-contenu">
+      <div class="dialogue-entete">
+        <h2 id="titre-rapport">Rapport</h2>
+        <button id="btn-fermer-rapport" class="btn" type="button">Fermer</button>
+      </div>
+      <pre id="contenu-rapport" class="contenu-rapport"></pre>
+    </div>
+  </dialog>
+
+  <!-- Aide : utilisation, construction, partage (texte fixe) -->
+  <dialog id="dialogue-aide" class="dialogue dialogue-large">
+    <div class="dialogue-contenu aide">
+      <div class="dialogue-entete">
+        <h2>Aide</h2>
+        <button id="btn-fermer-aide" class="btn" type="button">Fermer</button>
+      </div>
+
+      <h3>Utiliser</h3>
+      <ul>
+        <li><strong>+</strong> lance un projet : un nom et un objectif. Le chef général peut te poser une question ; réponds dans le champ en bas.</li>
+        <li>À gauche, les agents en direct : <span class="point bleu"></span> actif, <span class="point violet"></span> réfléchit, <span class="point vert"></span> terminé, <span class="point rouge"></span> échec, <span class="point jaune"></span> attend. Clique un agent pour voir ses pensées et son rapport.</li>
+        <li><strong>Pause / Reprendre / Stop</strong> pilotent l'équipe. <strong>Valider</strong> est obligatoire avant de copier un projet existant ou de publier.</li>
+        <li><strong>Champ du bas</strong> : pendant le travail, ton message va au chef de projet (au chef général avant qu'il démarre). Essai fini : le bouton devient <strong>Relancer</strong> et ton texte est une nouvelle demande ; le chef de projet repart seul du code et de son dernier rapport (le chef général seulement pour publier ou reprendre un dossier).</li>
+        <li><strong>Équipe permanente</strong> : un agent par partie du projet (son nom dit laquelle), gardé tout le projet. Quand le chef lui confie une nouvelle tâche, ou quand tu relances, il reprend sa conversation et se souvient de ce qu'il a fait. Le chef de projet aussi : il se souvient de tout le projet. 8 agents au plus par projet (hors chefs).</li>
+        <li><strong>Parler à un agent</strong> : clique-le dans l'arbre, puis écris en bas. Pendant le travail, il lit ton message à la fin de son étape. Essai fini : <strong>Retoucher</strong> le relance avec sa mémoire de ce qu'il a fait, pour corriger juste ce point. Pour un gros changement, clique le chef.</li>
+        <li><strong>Voir la bêta</strong> lance l'appli telle que l'équipe l'a faite (sa commande « lancer », dans le bac à sable) et l'ouvre dans un nouvel onglet. Elle tourne jusqu'à <strong>Arrêter la bêta</strong> (2 h au plus). Rien n'est publié.</li>
+        <li><strong>Vue d'ensemble</strong> (ou le logo) : tous les projets, leur état, leur dernier rapport et leurs tokens.</li>
+        <li><strong>↻</strong> recharge tout.</li>
+      </ul>
+
+      <h3>Comment c'est construit</h3>
+      <ul>
+        <li><code>orchestrateur/</code> (Python, Claude Agent SDK) : un agent = un rôle (<code>roles/*.md</code>), un modèle, un budget de tokens. Chiffres dans <code>config/regles.yaml</code>.</li>
+        <li>Hiérarchie : chef général → chef de projet → exécutants ; publication à part. Délégation par l'outil <code>deleguer</code> ; 2 échecs = modèle plus fort (Haiku → Sonnet → Opus).</li>
+        <li>Chaque action va dans <code>projets/&lt;p&gt;/events.jsonl</code> ; les boutons écrivent <code>controle.json</code>.</li>
+        <li><code>serveur/</code> (FastAPI) diffuse le journal en direct (SSE) ; contrat dans <code>serveur/API.md</code>. <code>pwa/</code> : HTML/JS sans framework.</li>
+        <li>Lancer : <code>.venv/bin/python -m serveur</code>. Tests : <code>.venv/bin/python -m pytest -q</code>. Référence complète : <code>CLAUDE.md</code>.</li>
+      </ul>
+
+      <h3>Partager</h3>
+      <ul>
+        <li>L'appli tourne sur ce Mac (adresse locale, invisible d'ailleurs). Pour la donner à quelqu'un : le dossier du projet sans <code>projets/</code> ni <code>.venv/</code> ; il installe <code>requirements.txt</code> et se connecte à Claude Code.</li>
+        <li>Les projets publiés vont sur GitHub, en privé par défaut.</li>
+      </ul>
+    </div>
+  </dialog>
+
+  <script src="app.js?v=__VERSION__" defer></script>
+</body>
+</html>

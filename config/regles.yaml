@@ -1,0 +1,98 @@
+# Règles chiffrées de l'équipe d'agents. Le code lit ce fichier ; rien n'est codé en dur.
+
+abonnement: pro            # authentification via la session Claude Code (pas de clé API)
+parallele_max: 3           # agents actifs en même temps, tous projets confondus
+
+# Identifiants passés à l'Agent SDK (alias Claude Code)
+modeles:
+  opus: opus
+  sonnet: sonnet
+  haiku: haiku
+  gemini: agy              # Antigravity, appelé en ligne de commande
+
+# Ordre d'escalade : après `echecs_avant_escalade` échecs, on passe au modèle suivant
+escalade:
+  echecs_avant_escalade: 2
+  ordre: [haiku, sonnet, opus]
+
+# Rôles : modèle, budget de tokens (entrée + sortie) par tâche, droits
+# Budgets revus le 4 déc. 2026 après un essai réel (8 agents sur 21 arrêtés net, sans rien rendre).
+# Budget atteint : l'agent est interrompu, puis a droit à `budget_rapport` de plus pour rendre
+# un rapport de ce qu'il a fait (au lieu de tout perdre).
+budget_rapport: 0.2
+
+# Agents permanents (4 déc. 2026) : un agent par partie du travail, gardé tout le projet.
+# Même nom = même agent, qui reprend sa conversation. Au-delà de ce nombre (hors chefs et
+# publication), le chef doit confier la tâche à un agent existant.
+agents_max: 8
+roles:
+  # outils : outils Claude Code autorisés (tout le reste est refusé)
+  # delegue_a : rôles que cet agent peut appeler via l'outil `deleguer`
+  chef_general:  {modele: opus,   effort: medium, budget_tokens: 80000, outils: [Read, Glob, Grep], delegue_a: [chef_projet, publication], outils_equipe: [demander_utilisateur, copier_projet, declarer_commandes]}
+  # Leads retirés du chef de projet (5 déc. 2026) : sur un essai réel, le lead_front a coûté 144 000 tokens
+  # et buté deux fois sur ses tours, pour un travail que des exécutants font directement. Pour un très gros
+  # projet, remettre lead_front / lead_back dans delegue_a.
+  chef_projet:   {modele: opus,   effort: medium, budget_tokens: 120000, tours_max: 60, outils: [Read, Glob, Grep], delegue_a: [reviewer, executant, gemini], outils_equipe: [declarer_commandes, installer_dependances, lancer_tests, lancer_appli, lancer_commande]}
+  lead_front:    {modele: sonnet, effort: medium, budget_tokens: 80000, outils: [Read, Glob, Grep, Write, Edit], delegue_a: [executant, gemini], outils_equipe: [installer_dependances, lancer_tests, lancer_appli, lancer_commande]}
+  lead_back:     {modele: sonnet, effort: medium, budget_tokens: 80000, outils: [Read, Glob, Grep, Write, Edit], delegue_a: [executant, gemini], outils_equipe: [installer_dependances, lancer_tests, lancer_appli, lancer_commande]}
+  reviewer:      {modele: sonnet, effort: medium, budget_tokens: 50000, outils: [Read, Glob, Grep], voit_le_build: false, outils_equipe: [lancer_tests, lancer_commande]}
+  executant:     {modele: haiku,  effort: low,    budget_tokens: 40000, outils: [Read, Glob, Grep, Write, Edit], outils_equipe: [lancer_tests, lancer_appli, lancer_commande]}
+  gemini:        {modele: gemini, budget_tokens: 0}       # quota Gemini, hors budget Claude
+  publication:   {modele: sonnet, effort: low,    budget_tokens: 30000, outils: [Read, Glob, Grep, Bash], exige_validation_utilisateur: true}
+
+# Exécution des commandes du projet (orchestrateur/execution.py) : bac à sable macOS,
+# commandes déclarées et validées par l’utilisateur. Délais en secondes.
+execution:
+  delai_installer: 600
+  delai_tests: 300
+  delai_lancer_max: 60        # lancer l'appli : on vérifie qu'elle démarre, puis on l'arrête
+  valider_commandes: false    # décision du 4 déc. 2026 : seules la copie et la publication demandent son OK
+  declarations_max: 3         # changements de commandes par agent (un essai réel : 7 redéclarations pour rien)
+  beta_minutes_max: 120       # « Voir la bêta » : arrêtée d'office au bout de ce temps
+  lignes_sortie: 60           # sortie renvoyée à l'agent (fin conservée)
+
+# Agent Gemini (orchestrateur/gemini.py) : relecteur et conseiller en lecture seule, via
+# le script externe facultatif agy-delegate (secrets exclus, quotas vérifiés). Ne reçoit que des
+# fichiers de code du projet (jamais de données : csv, json, txt, bases…).
+gemini:
+  commande: ~/.claude/bin/agy-delegate
+  modele: gemini-4-neon-medium   # le modèle par défaut d'agy est refusé
+  delai: 900                     # secondes
+  fichiers_max: 10
+  octets_max_par_fichier: 200000
+  extensions: [.py, .js, .mjs, .ts, .tsx, .jsx, .vue, .svelte, .html, .css, .scss, .md, .toml,
+               .yaml, .yml, .ini, .cfg, .sh, .swift, .kt, .java, .go, .rs, .c, .h, .cpp]   # pas de .sql : un dump peut contenir des données
+
+# Tours maximum d'un agent (garde-fou en plus du budget de tokens) ; un rôle peut avoir son propre `tours_max`
+# (le chef de projet : chaque délégation et chaque vérification est un tour).
+tours_max: 30
+
+# Seul ce rôle peut publier (git push, GitHub Pages), et seulement après validation
+publication:
+  role_autorise: publication          # seul rôle qui a un terminal (git/gh vérifiés : orchestrateur/publication.py)
+  compte_github: paulbachmann13       # seul propriétaire de dépôt autorisé
+  visibilite: private                 # private | public (décision du 3 déc. 2026 : privé par défaut)
+  pages: false                        # GitHub Pages : seulement sur un dépôt public (true pour l'autoriser)
+
+# Échanges directs entre pairs : même projet et même tâche uniquement
+pairs:
+  autorise: true
+  meme_projet: true
+  lie_a_la_tache: true
+
+rapports:
+  dossier: rapports
+  longueur_max_mots: 300   # rendu court, jamais le code en entier
+  longueur_max_mots_chefs: 600   # chef général et chef de projet : leur rapport est le bilan pour l’utilisateur
+
+journal:
+  fichier: events.jsonl
+  champs: [horodatage, projet, agent, parent, tache, modele, tokens_entree, tokens_sortie, statut, message]
+  statuts: [en_attente, actif, reflexion, termine, echec, escalade, bloque, stoppe]
+
+controle:
+  fichier: controle.json   # pause / stop / valider, écrit par la PWA, lu par l'orchestrateur
+
+serveur:
+  hote: 127.0.0.1
+  port: 8766  # 8765 laissé libre (souvent pris par un autre outil local)

@@ -1,0 +1,9 @@
+.venv/
+__pycache__/
+.pytest_cache/
+projets/
+logs/
+
+# Notes de travail locales (non publiées)
+CLAUDE.md
+AGENTS.md
