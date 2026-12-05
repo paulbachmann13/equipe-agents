@@ -221,3 +221,10 @@ def test_publication_refusee_rien_n_est_lance(reprise):
 
     res = asyncio.run(scenario())
     assert "refusée" in res.rapport and res.statut == "termine" and not lances
+
+
+def test_mention_de_fusion_dans_la_consigne():
+    from orchestrateur.equipe import MENTION_FUSION
+    assert MENTION_FUSION.search("Publier Cigale v1.9.2 : fusionner=true, version=v1.9.2.")
+    assert MENTION_FUSION.search("version: \"v2.0.0\"")
+    assert not MENTION_FUSION.search("Commit, push et pull request ; ne pas fusionner.")

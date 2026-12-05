@@ -50,6 +50,9 @@ ROLES_CHEFS = ("chef_general", "chef_projet")
 LONGUEUR_MESSAGE = 2000  # caractères gardés par événement de réflexion
 
 
+MENTION_FUSION = re.compile(r"fusionner\s*[=:]\s*(true|vrai|oui)|version\s*[=:]\s*[\"']?v\d", re.I)
+
+
 @dataclass
 class Resultat:
     agent: str
@@ -900,6 +903,12 @@ class Equipe:
                                                           "(chemins relatifs au dossier de code, 10 au plus)"}},
                "required": ["role", "consigne"]})  # 'nom' : obligatoire sauf pour gemini (vérifié ci-dessous)
         async def deleguer(args):
+            if (args.get("role") == "publication" and not args.get("fusionner")
+                    and MENTION_FUSION.search(str(args.get("consigne", "")))):
+                # essai réel du 5 déc. 2026 : « fusionner=true » écrit dans la consigne, donc aucune fusion annoncée
+                return texte("La consigne parle de fusion ou d'étiquette, mais le paramètre de l'outil est absent : "
+                             "passe fusionner=true (et version=\"vX.Y.Z\") comme paramètres de deleguer, "
+                             "ou retire cette mention de la consigne.", erreur=True)
             if args.get("role") != "gemini" and not nom_de_fonction(args.get("nom")):
                 return texte("Donne 'nom' : la partie de l'appli dont l'agent s'occupe (ex. export_pdf). "
                              f"Équipe actuelle :\n{self.description_equipe()}", erreur=True)
