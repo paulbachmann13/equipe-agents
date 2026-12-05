@@ -124,17 +124,30 @@ class Controle:
 
     # ---------- validations ----------
 
-    def demander_validation(self, sujet: str) -> str:
+    def demander_validation(self, sujet: str, explication: str = "") -> str:
+        """`explication` : ce qui se passera en mots simples (affiché sous le sujet dans la PWA)."""
         with self._modifier() as d:
             vid = f"v{len(d['validations']) + 1}"
-            d["validations"].append({"id": vid, "sujet": sujet, "demande": maintenant(), "valide": None})
+            d["validations"].append({"id": vid, "sujet": sujet, "explication": explication,
+                                     "demande": maintenant(), "valide": None, "refuse": None})
         return vid
 
     def valider(self, vid: str) -> dict:
         with self._modifier() as d:
             for v in d["validations"]:
                 if v["id"] == vid:
-                    v["valide"] = v["valide"] or maintenant()
+                    if not v.get("refuse"):
+                        v["valide"] = v["valide"] or maintenant()
+                    return d
+        raise KeyError(f"validation inconnue : {vid}")
+
+    def refuser(self, vid: str) -> dict:
+        """Refus sans arrêter le projet : l'agent qui attendait reçoit « refusé » et continue sans."""
+        with self._modifier() as d:
+            for v in d["validations"]:
+                if v["id"] == vid:
+                    if not v["valide"]:
+                        v["refuse"] = v.get("refuse") or maintenant()
                     return d
         raise KeyError(f"validation inconnue : {vid}")
 
@@ -162,3 +175,6 @@ class Controle:
 
     def est_valide(self, vid: str) -> bool:
         return any(v["id"] == vid and v["valide"] for v in self.lire()["validations"])
+
+    def est_refuse(self, vid: str) -> bool:
+        return any(v["id"] == vid and v.get("refuse") for v in self.lire()["validations"])

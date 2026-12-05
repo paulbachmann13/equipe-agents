@@ -32,7 +32,7 @@ roles:
   # Leads retirés du chef de projet (5 déc. 2026) : sur un essai réel, le lead_front a coûté 144 000 tokens
   # et buté deux fois sur ses tours, pour un travail que des exécutants font directement. Pour un très gros
   # projet, remettre lead_front / lead_back dans delegue_a.
-  chef_projet:   {modele: opus,   effort: medium, budget_tokens: 120000, tours_max: 60, outils: [Read, Glob, Grep], delegue_a: [reviewer, executant, gemini], outils_equipe: [declarer_commandes, installer_dependances, lancer_tests, lancer_appli, lancer_commande]}
+  chef_projet:   {modele: opus,   effort: medium, budget_tokens: 120000, tours_max: 60, outils: [Read, Glob, Grep], delegue_a: [reviewer, executant, gemini, publication], outils_equipe: [declarer_commandes, installer_dependances, lancer_tests, lancer_appli, lancer_commande]}
   lead_front:    {modele: sonnet, effort: medium, budget_tokens: 80000, outils: [Read, Glob, Grep, Write, Edit], delegue_a: [executant, gemini], outils_equipe: [installer_dependances, lancer_tests, lancer_appli, lancer_commande]}
   lead_back:     {modele: sonnet, effort: medium, budget_tokens: 80000, outils: [Read, Glob, Grep, Write, Edit], delegue_a: [executant, gemini], outils_equipe: [installer_dependances, lancer_tests, lancer_appli, lancer_commande]}
   reviewer:      {modele: sonnet, effort: medium, budget_tokens: 50000, outils: [Read, Glob, Grep], voit_le_build: false, outils_equipe: [lancer_tests, lancer_commande]}
@@ -73,6 +73,11 @@ publication:
   compte_github: paulbachmann13       # seul propriétaire de dépôt autorisé
   visibilite: private                 # private | public (décision du 3 déc. 2026 : privé par défaut)
   pages: false                        # GitHub Pages : seulement sur un dépôt public (true pour l'autoriser)
+  # Fin de publication par l'orchestrateur (décision du 5 déc. 2026 : « que mes agents publient aussi, si je
+  # confirme ») : si la validation l'annonce, tests GitHub verts → fusion de la pull request → étiquette vX.Y.Z.
+  fusion_auto: true                   # false : l'agent ouvre la pull request, l'utilisateur fusionne lui-même
+  fusion_admin: true                  # --admin : la validation tient lieu de l'approbation exigée par GitHub
+  ci_minutes_max: 40                  # attente maximale des tests GitHub avant de renoncer
 
 # Échanges directs entre pairs : même projet et même tâche uniquement
 pairs:

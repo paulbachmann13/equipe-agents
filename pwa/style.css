@@ -393,6 +393,42 @@ body {
   font-size: 13px;
 }
 
+.item-validation-titre {
+  font-weight: 600;
+  font-size: 13px;
+}
+
+.item-validation-explication {
+  font-size: 13px;
+  margin-top: 4px;
+  white-space: pre-wrap;
+  line-height: 1.45;
+}
+
+.item-validation-details {
+  margin-top: 6px;
+  font-size: 12px;
+  color: var(--texte-secondaire);
+}
+
+.item-validation-details summary {
+  cursor: pointer;
+}
+
+.item-validation-details .item-validation-sujet {
+  font-weight: 400;
+  font-size: 12px;
+  white-space: pre-wrap;
+  margin-top: 4px;
+}
+
+.item-validation-boutons {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
 .item-validation-demande {
   font-size: 12px;
   color: var(--texte-secondaire);

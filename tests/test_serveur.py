@@ -200,3 +200,10 @@ def test_retouche_entrees_refusees(client):
     for corps, code in [({"texte": "", "pour": "export"}, 400), ({"texte": "x" * 5000, "pour": "export"}, 400),
                         ({"texte": "x", "pour": 0}, 400), ({"texte": "x", "pour": "gemini_1"}, 404)]:
         assert client.post("/api/projets/demo/message", json=corps, headers=ENTETE).status_code == code, corps
+
+
+def test_refuser(client):
+    vid = Controle.du_projet("demo").demander_validation("publier", "ce qui va se passer")
+    r = client.post("/api/projets/demo/refuser", json={"id": vid}, headers=ENTETE).json()
+    assert r["validations"][0]["refuse"] and not r["validations"][0]["valide"]
+    assert client.post("/api/projets/demo/refuser", json={"id": "v9"}, headers=ENTETE).status_code == 404

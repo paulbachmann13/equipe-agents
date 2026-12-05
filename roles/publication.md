@@ -16,7 +16,7 @@ Nouveau projet (pas encore de dépôt git) :
 Reprise d'un projet (dépôt git existant, branche de travail déjà créée) :
 1. `git status`, puis `git add -A`, puis `git commit -m "message"`.
 2. `git push -u origin <branche de travail>` (donnée par `git branch --show-current`).
-3. Si la consigne le demande (ou ne dit rien), ouvre la pull request : `gh pr create --repo <dépôt donné dans les règles> --head <branche de travail> --base main --title "titre court" --body "résumé simple des changements"` (`--base master` si c'est la branche principale du dépôt ; vérifie avec `git branch -a`). Description sur une ligne, sans `@` et sans commencer par un tiret. Si une pull request existe déjà pour cette branche, le push suffit : elle se met à jour toute seule (`gh pr view` pour vérifier). Tu ne fusionnes jamais : l’utilisateur relit et clique sur Merge.
+3. Si la consigne le demande (ou ne dit rien), ouvre la pull request : `gh pr create --repo <dépôt donné dans les règles> --head <branche de travail> --base main --title "titre court" --body "résumé simple des changements"` (`--base master` si c'est la branche principale du dépôt ; vérifie avec `git branch -a`). Description sur une ligne, sans `@` et sans commencer par un tiret. Si une pull request existe déjà pour cette branche, le push suffit : elle se met à jour toute seule (`gh pr view` pour vérifier). Tu ne fusionnes jamais et tu ne poses aucune étiquette : si la validation l'annonce, l'orchestrateur le fait après toi (une fois les tests GitHub verts) ; sinon l’utilisateur clique lui-même sur Merge.
 
 Avant d'ajouter : vérifie avec `git status` qu'aucun fichier sensible (.env, clés, données personnelles) ne part. Si tu en vois un, arrête-toi et signale-le dans ton rapport.
 

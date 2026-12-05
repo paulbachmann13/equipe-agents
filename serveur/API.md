@@ -31,10 +31,11 @@ contre les pages web qui essaieraient de piloter les agents.
 ```json
 {"etat": "marche",
  "messages": [{"id": "m1", "horodatage": "…", "texte": "…", "lu": false}],
- "validations": [{"id": "v1", "sujet": "Publier sur GitHub Pages", "demande": "…", "valide": null}],
+ "validations": [{"id": "v1", "sujet": "Publier sur GitHub Pages", "explication": "Ce qui va se passer si tu valides : …",
+                 "demande": "…", "valide": null, "refuse": null}],
  "questions": [{"id": "q1", "question": "Nouveau projet ou reprise ?", "demande": "…", "reponse": null}]}
 ```
-`valide` vaut `null` tant que l’utilisateur n'a pas validé, sinon un horodatage.
+`valide` vaut `null` tant que l’utilisateur n'a pas validé, sinon un horodatage ; `refuse` de même pour un refus (définitif). `explication` : ce qui se passera, en mots simples (écrit par l'orchestrateur, sans IA), affiché avant le détail technique.
 Une question dont `reponse` vaut `null` attend l’utilisateur : son prochain message (POST `.../message`) est la réponse.
 
 ### `GET /api/projets/{p}/rapports/{fichier}` → texte Markdown (`text/plain`)
@@ -48,6 +49,7 @@ Une question dont `reponse` vaut `null` attend l’utilisateur : son prochain me
 | `/api/projets/{p}/controle` | `{"action": "pause" \| "reprendre" \| "stop"}` | change l'état |
 | `/api/projets/{p}/message` | `{"texte": "…"}` | message pour le chef général (ou réponse à sa question) |
 | `/api/projets/{p}/valider` | `{"id": "v1"}` | valide une demande en attente |
+| `/api/projets/{p}/refuser` | `{"id": "v1"}` | refuse une demande sans arrêter le projet (l'agent reçoit « refusé ») |
 
 Réponse : l'état de contrôle à jour (format de `GET .../controle`), ou `{"ok": true}`.
 

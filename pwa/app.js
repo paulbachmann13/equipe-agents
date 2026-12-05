@@ -826,7 +826,7 @@ function rendreTotauxTokens() {
 
 function rendreValidations() {
   const enAttente = (etat.controle.validations || []).filter(
-    (v) => v.valide === null || v.valide === undefined
+    (v) => (v.valide === null || v.valide === undefined) && !v.refuse
   );
   if (enAttente.length === 0) {
     dom.bandeauValidations.classList.add('cache');
@@ -840,16 +840,33 @@ function rendreValidations() {
   for (const v of enAttente) {
     const ligne = creerEl('div', 'item-validation');
     const blocTexte = creerEl('div', 'item-validation-texte');
-    blocTexte.appendChild(creerEl('div', 'item-validation-sujet', v.sujet || v.id));
-    if (v.demande) {
-      blocTexte.appendChild(creerEl('div', 'item-validation-demande', v.demande));
+    if (v.explication) {
+      const premiere = String(v.sujet || v.id).split('\n')[0];
+      blocTexte.appendChild(creerEl('div', 'item-validation-titre',
+        premiere.length > 140 ? premiere.slice(0, 140) + '…' : premiere));
+      // en mots simples : ce qui se passera si on valide (écrit par l'orchestrateur, sans IA)
+      blocTexte.appendChild(creerEl('div', 'item-validation-explication', v.explication));
+    }
+    const details = creerEl('details', 'item-validation-details');
+    details.appendChild(creerEl('summary', '', v.explication ? 'Détail technique' : 'Détail'));
+    details.appendChild(creerEl('div', 'item-validation-sujet', v.sujet || v.id));
+    if (v.explication) {
+      blocTexte.appendChild(details);
+    } else {
+      blocTexte.appendChild(creerEl('div', 'item-validation-sujet', v.sujet || v.id));
     }
 
     const btnValider = creerEl('button', 'btn btn-primaire', 'Valider');
     btnValider.type = 'button';
-    btnValider.addEventListener('click', () => validerDemande(v.id, btnValider));
+    const btnRefuser = creerEl('button', 'btn', 'Refuser');
+    btnRefuser.type = 'button';
+    btnRefuser.title = 'Refuser cette demande sans arrêter le projet';
+    btnValider.addEventListener('click', () => validerDemande(v.id, btnValider, 'valider', btnRefuser));
+    btnRefuser.addEventListener('click', () => validerDemande(v.id, btnRefuser, 'refuser', btnValider));
+    const boutons = creerEl('div', 'item-validation-boutons');
+    boutons.append(btnValider, btnRefuser);
 
-    ligne.append(blocTexte, btnValider);
+    ligne.append(blocTexte, boutons);
     frag.appendChild(ligne);
   }
 
@@ -1264,19 +1281,25 @@ async function envoyerControle(action) {
   }
 }
 
-async function validerDemande(id, bouton) {
+async function validerDemande(id, bouton, action = 'valider', autre = null) {
   if (!etat.projetActif) {
     return;
   }
   bouton.disabled = true;
+  if (autre) {
+    autre.disabled = true;
+  }
   try {
-    const url = '/api/projets/' + encodeURIComponent(etat.projetActif) + '/valider';
+    const url = '/api/projets/' + encodeURIComponent(etat.projetActif) + '/' + (action === 'refuser' ? 'refuser' : 'valider');
     const rep = await apiPost(url, { id });
     if (rep && typeof rep.etat === 'string') {
       appliquerControle(rep);
     }
   } catch (err) {
     bouton.disabled = false;
+    if (autre) {
+      autre.disabled = false;
+    }
     window.alert('Échec de la validation : ' + err.message);
   }
 }

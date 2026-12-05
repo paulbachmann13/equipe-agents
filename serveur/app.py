@@ -294,6 +294,14 @@ def creer_app(dossier_pwa: Path = RACINE / "pwa") -> FastAPI:
         except KeyError as e:
             raise HTTPException(404, str(e))
 
+    @app.post("/api/projets/{nom}/refuser")
+    async def refuser(nom: str, request: Request):
+        projet_existant(nom)
+        try:
+            return Controle.du_projet(nom).refuser(str((await corps(request)).get("id", "")))
+        except KeyError as e:
+            raise HTTPException(404, str(e))
+
     if dossier_pwa.is_dir():
         @app.get("/", include_in_schema=False)
         @app.get("/index.html", include_in_schema=False)

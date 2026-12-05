@@ -39,6 +39,8 @@ from .publication import Contexte, verifier
 from .reprise import ErreurReprise, copier
 from . import execution as ex
 from . import gemini as gm
+from .fusion import ErreurFusion, Fusion
+from .explications import expliquer_commandes, expliquer_publication
 
 OUTILS_ECRITURE = {"Write", "Edit", "MultiEdit", "NotebookEdit"}
 # Fichiers de consignes d'un projet repris (CLAUDE.md…) : les agents ne les chargent pas d'eux-mêmes
@@ -268,6 +270,17 @@ class Equipe:
         return Contexte(compte=pub["compte_github"], visibilite=pub["visibilite"],
                         pages=bool(pub["pages"]), branche=branche, depot=depot)
 
+    def env_git(self) -> dict:
+        """git sans hooks (aucun script du dépôt n'est exécuté) et sans invite interactive ;
+        GIT_CEILING_DIRECTORIES : git ne remonte jamais au-dessus du dossier du projet ;
+        gh : pas de pager, d'éditeur ni de navigateur (ils lanceraient un programme),
+        et pas de dépôt ou d'hôte imposé par l'environnement de l’utilisateur."""
+        return dict(GIT_CEILING_DIRECTORIES=str(self.dossier), GIT_CONFIG_COUNT="2", GIT_CONFIG_KEY_0="core.hooksPath",
+                    GIT_CONFIG_VALUE_0="/dev/null", GIT_CONFIG_KEY_1="core.fsmonitor", GIT_CONFIG_VALUE_1="false",
+                    GIT_TERMINAL_PROMPT="0", GH_PROMPT_DISABLED="1",
+                    GH_PAGER="cat", PAGER="cat", GH_EDITOR="", EDITOR="", VISUAL="", GH_BROWSER="",
+                    BROWSER="", GH_REPO="", GH_HOST="")
+
     def faits_publication(self) -> str:
         """Faits établis par l'orchestrateur (pas par un agent), ajoutés à la consigne
         de publication : c'est ce que l’utilisateur valide, et ce que la garde imposera."""
@@ -283,8 +296,13 @@ class Equipe:
         if ctx.branche:
             lignes.append(f"Reprise : on pousse seulement sur la branche {ctx.branche}")
             if ctx.depot and ctx.depot.split("/")[0] == ctx.compte:
-                lignes.append(f"Pull request : peut être ouverte sur {ctx.depot} vers main ou master, "
-                              "jamais fusionnée (l’utilisateur clique sur Merge)")
+                if self.regles["publication"].get("fusion_auto"):
+                    lignes.append(f"Pull request : ouverte sur {ctx.depot} vers main ou master ; l'agent ne la fusionne "
+                                  "jamais lui-même. Fusion (et étiquette vX.Y.Z) faite ensuite par l'orchestrateur, "
+                                  "seulement si deleguer l'a demandé (fusionner, version) et que les tests GitHub sont verts")
+                else:
+                    lignes.append(f"Pull request : peut être ouverte sur {ctx.depot} vers main ou master, "
+                                  "jamais fusionnée (l’utilisateur clique sur Merge)")
             else:
                 lignes.append("Pull request : impossible (dépôt d'origine hors du compte ou inconnu)")
         return "[Règles imposées par l'orchestrateur]\n" + "\n".join(f"- {l}" for l in lignes)
@@ -331,15 +349,7 @@ class Equipe:
         env = {"ENABLE_CLAUDEAI_MCP_SERVERS": "false",
                "MCP_TOOL_TIMEOUT": "86400000"}  # deleguer / demander_utilisateur peuvent attendre longtemps
         if "Bash" in outils:
-            # git sans hooks (aucun script du dépôt n'est exécuté) et sans invite interactive
-            # GIT_CEILING_DIRECTORIES : git ne remonte jamais au-dessus du dossier de code
-            env.update(GIT_CEILING_DIRECTORIES=str(self.dossier), GIT_CONFIG_COUNT="2", GIT_CONFIG_KEY_0="core.hooksPath", GIT_CONFIG_VALUE_0="/dev/null",
-                       GIT_CONFIG_KEY_1="core.fsmonitor", GIT_CONFIG_VALUE_1="false",
-                       GIT_TERMINAL_PROMPT="0", GH_PROMPT_DISABLED="1",
-                       # gh : pas de pager, d'éditeur ni de navigateur (ils lanceraient un programme),
-                       # et pas de dépôt ou d'hôte imposé par l'environnement de l’utilisateur
-                       GH_PAGER="cat", PAGER="cat", GH_EDITOR="", EDITOR="", VISUAL="", GH_BROWSER="",
-                       BROWSER="", GH_REPO="", GH_HOST="")
+            env.update(self.env_git())
         (self.dossier / "agents" / nom).mkdir(parents=True, exist_ok=True)
         return ClaudeAgentOptions(
             model=self.regles["modeles"][modele],
@@ -524,19 +534,24 @@ class Equipe:
             self.notifier(f"Équipe « {self.projet} » : {statut}", rapport[:200])
         return Resultat(nom, role, modele, statut, rapport, entree, sortie, budget_depasse, infra)
 
-    async def attendre_validation(self, agent: str, sujet: str) -> bool:
-        """Point de validation : attend l'OK de l’utilisateur (bouton Valider). False si le projet est stoppé."""
-        vid = self.controle.demander_validation(sujet)
+    async def attendre_validation(self, agent: str, sujet: str, explication: str = "") -> str:
+        """Point de validation : attend le choix de l’utilisateur (Valider ou Refuser).
+        Renvoie « valide », « refuse » ou « stop » (projet stoppé)."""
+        vid = self.controle.demander_validation(sujet, explication)
         self.journal.ecrire(agent, "en_attente", type="validation", id=vid, sujet=sujet,
                             parent=self._parents.get(agent, ""), message=f"validation demandée : {sujet}")
         self.notifier(f"Équipe « {self.projet} » : validation demandée", sujet)
         while not self.controle.est_valide(vid):
             if self.controle.etat() == "stop":
-                return False
+                return "stop"
+            if self.controle.est_refuse(vid):
+                self.journal.ecrire(agent, "actif", type="validation", id=vid, parent=self._parents.get(agent, ""),
+                                    message="refusé par l’utilisateur")
+                return "refuse"
             await asyncio.sleep(self.INTERVALLE_ATTENTE)
         self.journal.ecrire(agent, "actif", type="validation", id=vid, parent=self._parents.get(agent, ""),
                             message="validé par l’utilisateur")
-        return True
+        return "valide"
 
     # ---------- délégation et escalade ----------
 
@@ -625,27 +640,75 @@ class Equipe:
         return f"-tache{n + 1}" if n else ""
 
     async def deleguer(self, parent: str, role_parent: str, role: str, consigne: str,
-                       fichiers: list | None = None, fonction: str | None = None) -> Resultat:
-        """Lance un sous-agent ; 2 échecs → même tâche avec le modèle suivant."""
+                       fichiers: list | None = None, fonction: str | None = None,
+                       fusionner: bool = False, version: str | None = None) -> Resultat:
+        """Lance un sous-agent ; 2 échecs → même tâche avec le modèle suivant.
+        Publication : `fusionner` (et `version`) = après le travail de l'agent, l'orchestrateur attend les tests
+        GitHub, fusionne la pull request et pose l'étiquette, seulement si la validation l'annonçait."""
         autorises = self.regles["roles"][role_parent].get("delegue_a", [])
         if role not in autorises:
             raise ValueError(f"{role_parent} ne peut pas déléguer à {role} (autorisés : {autorises})")
         if role == "gemini":
             return await self.lancer_gemini(consigne, parent, fichiers or [])
 
+        fusion = None
         if self.regles["roles"][role].get("exige_validation_utilisateur"):
+            # ValueError si impossible : le chef corrige. En fil à part : git ls-remote passe par le réseau.
+            fusion = await asyncio.to_thread(self.preparer_fusion, fusionner, version)
             consigne = f"{consigne[:1500]}\n\n{self.faits_publication()}"
-            if not await self.attendre_validation(parent, f"{role} : {consigne}"):
+            explication = await asyncio.to_thread(self.explication_publication, fusion is not None, version)
+            choix = await self.attendre_validation(parent, f"{role} : {consigne}", explication)
+            if choix == "stop":
                 return Resultat(parent, role, "", "stoppe", "projet stoppé : pas de validation")
+            if choix == "refuse":
+                return Resultat(parent, role, "", "termine", "Publication refusée par l’utilisateur : rien n'a été "
+                                "publié. Ne la redemande pas, sauf s'il le demande lui-même.")
 
         # Décision du 4 déc. 2026 : un agent par partie du travail, gardé. Même nom = même agent, qui reprend
         # sa conversation (il se souvient de ce qu'il a fait et de ce qui n'allait pas).
         nom, ancien = self.agent_pour(role, fonction)
         self._reserves.add(nom)  # tout de suite : une délégation parallèle au même nom est refusée
         try:
-            return await self._deleguer_a(nom, ancien, parent, role, consigne)
+            res = await self._deleguer_a(nom, ancien, parent, role, consigne)
+            if fusion is not None and res.statut == "termine":
+                suite = await fusion.publier(version)
+                self.journal.ecrire(nom, "actif", type="texte", parent=parent, message=suite)
+                res.rapport = f"{res.rapport}\n\n{suite}"
+            return res
         finally:
             self._reserves.discard(nom)
+
+    def preparer_fusion(self, fusionner: bool, version: str | None) -> Fusion | None:
+        """Fusion et étiquette après la publication : vérifiées AVANT la validation (sinon ValueError)."""
+        if version and not fusionner:
+            raise ValueError("une étiquette de version n'est posée qu'après une fusion : ajoute fusionner=true")
+        if not fusionner:
+            return None
+        pub, ctx = self.regles["publication"], self.contexte_publication()
+        if not pub.get("fusion_auto"):
+            raise ValueError("la fusion automatique est désactivée (regles.yaml : publication.fusion_auto)")
+        if not (ctx.branche and ctx.depot and ctx.depot.split("/")[0] == ctx.compte):
+            raise ValueError("fusion impossible : seulement pour un projet repris, avec une pull request sur le compte")
+        fusion = Fusion(self.code, ctx.depot, ctx.branche, self.env_git(), admin=bool(pub.get("fusion_admin")),
+                        ci_minutes_max=float(pub.get("ci_minutes_max", 40)),
+                        journal=lambda m: self.journal.ecrire("publication", "actif", type="texte", message=m),
+                        arret=lambda: self.controle.etat() == "stop")
+        try:
+            fusion.verifier_version(version)
+        except (ErreurFusion, subprocess.SubprocessError, OSError) as e:
+            raise ValueError(str(e)) from None
+        return fusion
+
+    def explication_publication(self, fusionner: bool, version: str | None) -> str:
+        ctx = self.contexte_publication()
+        fichiers = []
+        if (self.code / ".git").exists():
+            r = subprocess.run(["git", "status", "--porcelain"], cwd=self.code, capture_output=True, text=True,
+                               timeout=30, env={**os.environ, **self.env_git()})
+            fichiers = [l[3:].strip() for l in r.stdout.splitlines() if l.strip()]
+        return expliquer_publication(nouveau=not (self.code / ".git").exists() or not ctx.branche, compte=ctx.compte,
+                                     visibilite=ctx.visibilite, branche=ctx.branche, depot=ctx.depot,
+                                     fusionner=fusionner, version=version, fichiers=fichiers)
 
     async def _deleguer_a(self, nom: str, ancien: dict | None, parent: str, role: str, consigne: str) -> Resultat:
         esc = self.regles["escalade"]
@@ -824,6 +887,14 @@ class Equipe:
                                       "description": "nom court de sa fonction dans l'appli, 2 ou 3 mots "
                                                      "(ex. export_pdf, barre_outils, tests_signature) : l’utilisateur "
                                                      "s'adresse à l'agent par ce nom"},
+                              "fusionner": {"type": "boolean",
+                                            "description": "publication seulement : après la pull request, attendre les "
+                                                           "tests GitHub puis la fusionner dans main (annoncé à "
+                                                           "l’utilisateur dans sa validation)"},
+                              "version": {"type": "string",
+                                          "description": "publication avec fusionner seulement : étiquette vX.Y.Z à poser "
+                                                         "après la fusion (= version du projet ; publie la version si le "
+                                                         "projet est réglé ainsi)"},
                               "fichiers": {"type": "array", "items": {"type": "string"},
                                            "description": "pour gemini seulement : fichiers de code à lui montrer "
                                                           "(chemins relatifs au dossier de code, 10 au plus)"}},
@@ -839,7 +910,8 @@ class Equipe:
             try:
                 async with self._place_liberee(nom):
                     res = await self.deleguer(nom, role, args["role"], args["consigne"], args.get("fichiers"),
-                                              args.get("nom"))
+                                              args.get("nom"), bool(args.get("fusionner")),
+                                              (str(args["version"]).strip() or None) if args.get("version") else None)
             except Exception as e:
                 return texte(f"Délégation refusée : {e}", erreur=True)
             t = f"[{res.agent} – {res.statut}]\n{res.rapport}\n\n(Équipe : {', '.join(self.equipe_actuelle())})"
@@ -867,10 +939,15 @@ class Equipe:
         async def copier_projet(args):
             chemin = str(args.get("chemin", ""))
             async with self._place_liberee(nom):  # l’utilisateur valide la copie (point de validation)
-                ok = await self.attendre_validation(nom, f"Copier le projet {chemin} dans le dossier de travail "
-                                                         f"du projet « {self.projet} » (l'original n'est pas modifié)")
-            if not ok:
-                return texte("Copie non faite : projet stoppé par l’utilisateur.", erreur=True)
+                choix = await self.attendre_validation(
+                    nom, f"Copier le projet {chemin} dans le dossier de travail du projet « {self.projet} »",
+                    "Ce qui va se passer si tu valides :\n1. Une copie du dossier est faite pour l'équipe ; l'original "
+                    "n'est jamais modifié.\n2. Les fichiers secrets probables (.env, clés) et les dépendances "
+                    "téléchargées ne sont pas copiés.\n3. Si le dossier est un dépôt git, l'équipe travaille sur une "
+                    "branche à part.")
+            if choix != "valide":
+                return texte("Copie non faite : " + ("refusée par l’utilisateur." if choix == "refuse"
+                                                     else "projet stoppé par l’utilisateur."), erreur=True)
             try:
                 return texte(await asyncio.to_thread(self.copier_projet, nom, chemin))
             except (ErreurReprise, OSError, subprocess.SubprocessError) as e:
@@ -926,19 +1003,20 @@ class Equipe:
                 fin = self._validations_en_cours[nom] = asyncio.Event()
                 try:
                     async with self._place_liberee(nom):
-                        ok = await self.attendre_validation(nom, sujet)
+                        ok = await self.attendre_validation(nom, sujet, expliquer_commandes(cmds)) == "valide"
                     if ok:
                         ex.enregistrer_commandes(self.dossier, cmds)
                 finally:
                     fin.set()
                     self._validations_en_cours.pop(nom, None)
                 if not ok:
-                    return texte("Commandes non validées : projet stoppé.", erreur=True)
+                    return texte("Commandes non validées (refusées par l’utilisateur ou projet stoppé).", erreur=True)
             else:
                 # Décision du 4 déc. 2026 : plus de validation (le bac à sable protège) ; affiché dans la chronologie.
                 ex.enregistrer_commandes(self.dossier, cmds)
                 self.journal.ecrire(nom, "actif", type="commandes", role=role,
-                                    message=f"Commandes enregistrées (sans validation, bac à sable) :\n{resume}")
+                                    message=f"Commandes enregistrées (sans validation, bac à sable) :\n{resume}\n\n"
+                                            f"{expliquer_commandes(cmds)}")
             message = "Commandes enregistrées. Les agents peuvent utiliser lancer_tests, lancer_appli et lancer_commande."
             if not cmds["installer"]:
                 return texte(message)
