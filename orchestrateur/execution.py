@@ -125,6 +125,8 @@ def profil(code: Path, maison: Path, tmp: Path, reseau: bool) -> str:
     lus = [code, maison, tmp, RACINE / ".venv", Path(sys.prefix), Path(sys.base_prefix)]
     ecrits = [code, maison, tmp, *dossiers_temp_mac(code)]
     lignes = ["(version 1)", "(allow default)",
+              # pas d'arrêt des programmes du Mac (essai réel : « pkill -f vite » passait) ; ses propres processus oui
+              "(deny signal)", "(allow signal (target same-sandbox))",
               "(deny file-write*)",
               "(allow file-write* " + " ".join(f"(subpath {_chaine_sb(p)})" for p in ecrits)
               + ' (literal "/dev/null") (literal "/dev/tty") (regex #"^/dev/fd/"))',

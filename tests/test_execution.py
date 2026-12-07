@@ -274,3 +274,25 @@ def test_dossier_temp_du_mac_propre_au_projet(tmp_path):
         import shutil
         for d in ex.dossiers_temp_mac(code):
             shutil.rmtree(d, ignore_errors=True)
+
+
+def test_bac_a_sable_ne_tue_pas_les_programmes_exterieurs(tmp_path):
+    import subprocess
+    from orchestrateur.execution import profil
+    d = tmp_path.resolve()
+    p = profil(d, d, d, False)
+    temoin = subprocess.Popen(["/bin/sleep", "30"])
+    try:
+        for signal_envoye in ("-TERM", "-KILL"):
+            r = subprocess.run(["/usr/bin/sandbox-exec", "-p", p, "/bin/kill", signal_envoye, str(temoin.pid)],
+                               cwd=d, capture_output=True)
+            assert r.returncode != 0 and b"not permitted" in r.stderr
+        with pytest.raises(subprocess.TimeoutExpired):
+            temoin.wait(timeout=1)  # toujours vivant
+        # mais un programme du bac à sable arrête bien ses propres fils
+        r = subprocess.run(["/usr/bin/sandbox-exec", "-p", p, "/bin/sh", "-c", "/bin/sleep 20 & kill $!; wait $!; exit 0"],
+                           cwd=d, capture_output=True, timeout=10)
+        assert r.returncode == 0 and b"not permitted" not in r.stderr
+    finally:
+        temoin.kill()
+        temoin.wait()
