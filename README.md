@@ -1,5 +1,11 @@
 # Équipe d'agents
 
+> **Projet archivé (décembre 2026).** Il n'est plus maintenu.
+>
+> Sur une même tâche de taille moyenne (un seul essai de chaque côté), l'équipe a mis 19 minutes et environ 189 000 tokens, contre 2 min 30 et 85 000 tokens pour un agent Claude Code seul, qui a en plus obtenu un résultat mieux noté à l'aveugle. Les outils officiels proposent désormais la délégation à des sous-agents avec une interface soignée.
+>
+> Le code reste disponible pour ses idées : bac à sable macOS pour les commandes des agents, publication soumise à validation, agents qui gardent leur mémoire pendant tout un projet.
+
 Une équipe d'agents IA hiérarchique qui construit ou améliore une application, avec un suivi en direct dans le navigateur.
 
 - **Chef général** (Opus) : lance ou reprend un projet avec l'utilisateur.
